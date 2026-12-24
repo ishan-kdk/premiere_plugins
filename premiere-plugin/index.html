@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="styles.css"></head>
+<body>
+<header><h1>EDITOR AI</h1><p id="host"></p></header>
+<section><h2>Connection</h2><label for="token">Backend access token</label><input id="token" type="password" placeholder="From setup script"><button id="connect">Test connection</button></section>
+<section><h2>Editing brief</h2><textarea id="prompt" rows="6">Create a 30-second montage. Keep selection order. Remove unnecessary pauses. Use a warm look.</textarea>
+<label for="ratio">Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option></select>
+<label for="fps">Frame rate</label><select id="fps"><option>25</option><option>24</option><option>30</option></select>
+<label for="target">Target seconds (optional)</label><input id="target" type="number" min="1" max="600" value="">
+<label><input type="checkbox" id="silence"> Remove long quiet gaps</label>
+<label><input type="checkbox" id="scenes"> Split at detected scene changes</label>
+<label><input type="checkbox" id="captions"> Generate optional SRT (local Whisper)</label>
+<label><input type="checkbox" id="audio"> Compress and limit existing audio</label>
+<label><input type="checkbox" id="cloud"> Allow cloud planning (prompt, filenames and metadata only)</label>
+<button id="build" class="primary">Build new AI sequence</button></section>
+<section><h2>Final review</h2><p>Play the new timeline in Premiere. Check edits, speech, crop, audio and captions. Select a matching H.264 MP4 export preset (.epr).</p><button id="preset">Choose export preset</button><p id="presetLabel">No preset selected</p>
+<button id="review" disabled>Prepare review</button>
+<label><input id="confirm" type="checkbox"> I reviewed the whole sequence and approve this exact revision for final export.</label>
+<button id="export" disabled class="primary">Approve and export</button><button id="reject" disabled>Reject review</button><button id="verify" disabled>Verify completed export</button><button id="failed" disabled>Mark export failed</button></section>
+<section><h2>Status</h2><p id="status">Start the local backend, then connect.</p><pre id="out"></pre></section>
+<script src="main.js"></script></body></html>
