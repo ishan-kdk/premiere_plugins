@@ -7,7 +7,7 @@ const uxp = require("uxp");
 const $ = id => document.getElementById(id);
 
 // IMPORTANT: Use a normal URL, not Markdown link syntax.
-const API = "http://127.0.0.1:8765";
+const API = "http://localhost:8765";
 
 let job = null;
 let project = null;

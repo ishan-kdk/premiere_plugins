@@ -3,14 +3,12 @@
   "manifestVersion": 5,
   "id": "com.editorai.prompteditor",
   "name": "EDITOR AI",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "main": "index.html",
-
   "host": {
     "app": "premierepro",
     "minVersion": "27.0.0"
   },
-
   "entrypoints": [
     {
       "type": "panel",
@@ -32,12 +30,11 @@
       }
     }
   ],
-
   "requiredPermissions": {
     "localFileSystem": "request",
     "network": {
       "domains": [
-        "http://127.0.0.1:8765"
+        "http://localhost"
       ]
     }
   }
