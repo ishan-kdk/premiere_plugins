@@ -1211,11 +1211,56 @@ $("failed").addEventListener(
 );
 
 // --------------------------------------------------
+// AUTO-CONNECT
+// --------------------------------------------------
+
+async function autoConnect() {
+  const tokenEl = $("token");
+  if (!tokenEl) return;
+
+  status("Connecting to backend...");
+
+  // Try to fetch token from backend for auto-connection
+  const tryConnect = async () => {
+    try {
+      const response = await fetch(API + "/api/token", { method: "GET" });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.token) {
+          tokenEl.value = data.token;
+          status("Retrieving system status...");
+
+          const health = await api("/api/health");
+          output(health);
+
+          status(
+            health.status === "online"
+              ? "Connected to EDITOR AI."
+              : "Backend ready, but service status is " + health.status
+          );
+          return true;
+        }
+      }
+    } catch (error) {
+      // Quietly ignore network errors during auto-connect
+    }
+    return false;
+  };
+
+  // Initial attempt
+  if (await tryConnect()) return;
+
+  // Small delay and one retry in case backend is still starting
+  await new Promise(r => setTimeout(r, 2000));
+  if (await tryConnect()) return;
+
+  status("Backend not found. Run scripts/start.ps1, then click Connect.");
+}
+
+// --------------------------------------------------
 // INITIALIZE
 // --------------------------------------------------
 
 buttons();
 
-status(
-  "EDITOR AI loaded. Connect to the local backend."
-);
+autoConnect();

@@ -26,12 +26,26 @@ if (-not (Test-Path backend\.env)) {
 EDITOR_AI_TOKEN=$Token
 EDITOR_AI_MEDIA_ROOTS="$Media"
 EDITOR_AI_WORKSPACE="$Work"
-CLOUD_ENABLED=false
-CLOUD_API_KEY=
-CLOUD_BASE_URL=https://api.openai.com/v1
-CLOUD_MODEL=
+CLOUD_ENABLED=true
+CLOUD_API_KEY=freellmapi-f917d40406fbf92d07df69cf3f145db223b210700b72ab50
+CLOUD_BASE_URL=http://127.0.0.1:31415/v1
+CLOUD_MODEL=auto
 WHISPER_MODEL=small
 "@ | Set-Content -Encoding ascii backend\.env
+    # Write token to plugin config for auto-connect
+    $Config = Join-Path $Root "premiere-plugin\token.json"
+    @{ token = $Token } | ConvertTo-Json -Compress | Set-Content -Encoding ascii $Config
     Write-Host "Backend token (paste into the Premiere panel): $Token"
-} else { Write-Host "Existing backend/.env preserved. Read EDITOR_AI_TOKEN there." }
+} else {
+    # Read existing token and update plugin config
+    if (Test-Path backend\.env) {
+        $EnvContent = Get-Content backend\.env -Raw
+        if ($EnvContent -match "EDITOR_AI_TOKEN=(.+?)(?:\r?\n|$)") {
+            $Token = $matches[1]
+            $Config = Join-Path $Root "premiere-plugin\token.json"
+            @{ token = $Token } | ConvertTo-Json -Compress | Set-Content -Encoding ascii $Config
+        }
+    }
+    Write-Host "Existing backend/.env preserved. Read EDITOR_AI_TOKEN there."
+}
 Write-Host "Setup complete. Copy test videos to $Root\media. Run scripts\start.ps1."

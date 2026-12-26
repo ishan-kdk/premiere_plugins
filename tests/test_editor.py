@@ -1,5 +1,6 @@
 import os, sys, tempfile, unittest, time, json, shutil
 from pathlib import Path
+from unittest.mock import patch, MagicMock
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"backend"))
 TMP=tempfile.TemporaryDirectory()
@@ -72,5 +73,51 @@ class EditorTests(unittest.TestCase):
         engine.run("ffmpeg",["-v","error","-f","concat","-safe","0","-i",listing,"-c","copy",output])
         verified=post("/verify-export",{});self.assertEqual(verified.json()["state"],"COMPLETED",verified.text)
         self.assertTrue((work/jid/"edit-plan.json").is_file())
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg required")
+    def test_cloud_metadata_planning(self):
+        """Test that cloud metadata planning uses FreeLLM API gateway correctly."""
+        for i,color in enumerate(["blue","red"]):
+            engine.run("ffmpeg",["-v","error","-f","lavfi","-i",f"color={color}:s=320x180:r=25:d=1.6","-c:v","libx264","-pix_fmt","yuv420p","-y",media/f"{i}.mp4"])
+        # Enable cloud mode and mock the FreeLLM API response
+        original_cloud = os.environ.get("CLOUD_ENABLED", "false")
+        os.environ["CLOUD_API_KEY"] = "test-freellm-api-key"
+        os.environ["CLOUD_MODEL"] = "test-model"
+        os.environ["CLOUD_BASE_URL"] = "http://127.0.0.1:31415/v1"
+        os.environ["CLOUD_ENABLED"] = "true"
+        try:
+            # Mock the httpx response for FreeLLM API call
+            mock_response = MagicMock()
+            mock_response.is_success = True
+            mock_response.json.return_value = {"choices": [{"message": {"content": '{"ordered_ids":["b","a"]}'}}]}
+            with patch("engine.httpx.Client") as mock_client:
+                post = mock_client.return_value.__enter__.return_value.post
+                post.return_value = mock_response
+                metadata=[
+                    {"id":"a","name":"0.mp4","duration":1.6,"width":320,"height":180,"path":str(media/"0.mp4")},
+                    {"id":"b","name":"1.mp4","duration":1.6,"width":320,"height":180,"path":str(media/"1.mp4")}
+                ]
+                request = engine.Request(
+                    prompt="Make a 2-second square montage",
+                    clips=[{"id":"a","path":str(media/"0.mp4")},{"id":"b","path":str(media/"1.mp4")}],
+                    cloud=True
+                )
+                order, method = engine.order_clips(request, metadata)
+                self.assertEqual(method, "cloud metadata-only planning")
+                self.assertEqual(order, ["b","a"])
+                body = post.call_args.kwargs["json"]
+                clips_sent = body["messages"][1]["content"]
+                clips_sent = json.loads(clips_sent)["clips"]
+                allowed = {"id", "name", "duration", "width", "height"}
+                for sent in clips_sent:
+                    self.assertEqual(set(sent), allowed,
+                        "unexpected keys in cloud payload: " + repr(set(sent) - allowed))
+                    self.assertNotIn("path", sent)
+                self.assertEqual([c["id"] for c in clips_sent], ["a", "b"])
+                self.assertEqual(body["model"], "test-model")
+                self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-freellm-api-key")
+                self.assertEqual(post.call_args.args[0], "http://127.0.0.1:31415/v1/chat/completions")
+        finally:
+            os.environ["CLOUD_ENABLED"] = original_cloud
 
 if __name__=="__main__": unittest.main(verbosity=2)

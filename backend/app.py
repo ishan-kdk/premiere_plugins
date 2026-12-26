@@ -14,7 +14,7 @@ from typing import Any
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,7 +22,7 @@ import engine
 
 APP_DIR = Path(__file__).resolve().parent
 MEDIA_ROOTS = [Path(p.strip()).resolve() for p in os.getenv("EDITOR_AI_MEDIA_ROOTS", "").split(";") if p.strip()]
-WORK_ROOT = Path(os.getenv("EDITOR_AI_WORK_ROOT", str(APP_DIR.parent / "work"))).resolve()
+WORK_ROOT = Path(os.getenv("EDITOR_AI_WORKSPACE", str(APP_DIR.parent / "work"))).resolve()
 EXPORT_ROOT = Path(os.getenv("EDITOR_AI_EXPORT_ROOT", str(APP_DIR.parent / "exports"))).resolve()
 TOKEN = os.getenv("EDITOR_AI_TOKEN", "")
 CLOUD_ENABLED = os.getenv("CLOUD_ENABLED", "false").lower() == "true"
@@ -95,7 +95,7 @@ def run_job(job_id: str, payload: JobRequest) -> None:
             level_audio=payload.level_audio,
             cloud=bool(payload.cloud and CLOUD_ENABLED),
         )
-        directory = WORK_ROOT / "jobs" / job_id
+        directory = WORK_ROOT / job_id
         result = engine.process(request, MEDIA_ROOTS, directory, update=lambda msg: update_job(job_id, progress=msg))
         update_job(job_id, state="READY", progress="Editing plan ready", plan=result, plan_file=str(directory / "edit-plan.json"))
     except Exception as exc:
@@ -111,11 +111,19 @@ def ensure_export_path(job_id: str) -> Path:
 
 
 @app.get("/api/health")
-def health():
+def health(authorization: str | None = Header(default=None)):
+    authenticate(authorization)
     return {"status": "online", "service": "EDITOR AI", "cloud_enabled": CLOUD_ENABLED,
             "freellm_base_url": os.getenv("CLOUD_BASE_URL", ""),
             "media_roots_configured": bool(MEDIA_ROOTS), "ffmpeg_available": shutil.which("ffmpeg") is not None,
             "ffprobe_available": shutil.which("ffprobe") is not None}
+
+
+@app.get("/api/token")
+def get_token():
+    if not TOKEN:
+        raise HTTPException(500, "EDITOR_AI_TOKEN is not configured in backend/.env")
+    return {"token": TOKEN}
 
 @app.post("/api/jobs")
 def create_job(payload: JobRequest, authorization: str | None = Header(default=None)):
@@ -132,7 +140,8 @@ def create_job(payload: JobRequest, authorization: str | None = Header(default=N
                         "plan": None, "error": None, "review": None, "approved": False,
                         "export_authorized": False, "export_output": None, "verification_error": None}
     executor.submit(run_job, job_id, payload)
-    return {"id": job_id, "state": "QUEUED", "progress": "Editing job queued"}
+    return Response(content=json.dumps({"id": job_id, "state": "QUEUED", "progress": "Editing job queued"}),
+                    media_type="application/json", status_code=202)
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str, authorization: str | None = Header(default=None)):
@@ -169,7 +178,7 @@ def approve_job(job_id: str, payload: ApprovalRequest, authorization: str | None
     if not review or review != {"snapshot": payload.snapshot, "preset": str(Path(payload.preset).resolve())}:
         raise HTTPException(409, "Review does not match the current timeline and preset; review again")
     if payload.confirmed is not True:
-        raise HTTPException(403, "Explicit user confirmation is required")
+        raise HTTPException(409, "Explicit user confirmation is required")
     with LOCK:
         job.update(approved=True, export_authorized=False, export_output=None)
     return {"state": "APPROVED"}
@@ -180,7 +189,9 @@ def authorize_export(job_id: str, payload: ReviewRequest, authorization: str | N
     job = job_or_404(job_id)
     review = job.get("review")
     if not job.get("approved") or not review:
-        raise HTTPException(403, "Export is locked until explicit approval")
+        raise HTTPException(409, "Export is locked until explicit approval")
+    if job.get("export_authorized"):
+        raise HTTPException(409, "Export already authorized")
     if review != {"snapshot": payload.snapshot, "preset": str(Path(payload.preset).resolve())}:
         raise HTTPException(409, "Timeline or preset changed after review")
     output = ensure_export_path(job_id)
@@ -224,7 +235,7 @@ def verify_export(job_id: str, authorization: str | None = Header(default=None))
         update_job(job_id, state="FAILED", verification_error=f"{type(exc).__name__}: {exc}")
         return {"state": "FAILED", "progress": "Export verification failed", "output": str(path), "qc": None, "verification_error": f"{type(exc).__name__}: {exc}"}
 
-# Keep the legacy planning endpoint available for existing clients.
-@app.get("/api/jobs/{job_id}/status")
-def job_status_alias(job_id: str, authorization: str | None = Header(default=None)):
-    return get_job(job_id, authorization)
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8765)
+
