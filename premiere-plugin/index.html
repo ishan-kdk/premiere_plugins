@@ -1,21 +1,314 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="styles.css"></head>
-<body>
-<header><h1>EDITOR AI</h1><p id="host"></p></header>
-<section><h2>Connection</h2><label for="token">Backend access token</label><input id="token" type="password" placeholder="From setup script"><button id="connect">Test connection</button></section>
-<section><h2>Editing brief</h2><textarea id="prompt" rows="6">Create a 30-second montage. Keep selection order. Remove unnecessary pauses. Use a warm look.</textarea>
-<label for="ratio">Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option></select>
-<label for="fps">Frame rate</label><select id="fps"><option>25</option><option>24</option><option>30</option></select>
-<label for="target">Target seconds (optional)</label><input id="target" type="number" min="1" max="600" value="">
-<label><input type="checkbox" id="silence"> Remove long quiet gaps</label>
-<label><input type="checkbox" id="scenes"> Split at detected scene changes</label>
-<label><input type="checkbox" id="captions"> Generate optional SRT (local Whisper)</label>
-<label><input type="checkbox" id="audio"> Compress and limit existing audio</label>
-<label><input type="checkbox" id="cloud"> Allow cloud planning (prompt, filenames and metadata only)</label>
-<button id="build" class="primary">Build new AI sequence</button></section>
-<section><h2>Final review</h2><p>Play the new timeline in Premiere. Check edits, speech, crop, audio and captions. Select a matching H.264 MP4 export preset (.epr).</p><button id="preset">Choose export preset</button><p id="presetLabel">No preset selected</p>
-<button id="review" disabled>Prepare review</button>
-<label><input id="confirm" type="checkbox"> I reviewed the whole sequence and approve this exact revision for final export.</label>
-<button id="export" disabled class="primary">Approve and export</button><button id="reject" disabled>Reject review</button><button id="verify" disabled>Verify completed export</button><button id="failed" disabled>Mark export failed</button></section>
-<section><h2>Status</h2><p id="status">Start the local backend, then connect.</p><pre id="out"></pre></section>
-<script src="main.js"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        surface: { 950:'#09090b', 900:'#101014', 850:'#16161d', 800:'#1e1e27', 700:'#2a2a36' },
+        accent: { 500:'#6366f1', 400:'#818cf8', 600:'#4f46e5' }
+      },
+      fontFamily: { sans: ['Inter','sans-serif'] }
+    }
+  }
+}
+</script>
+<style>
+  body { background:#09090b; color:#e5e7eb; font-family:'Inter',sans-serif; }
+  ::-webkit-scrollbar { width:8px; height:8px; }
+  ::-webkit-scrollbar-track { background:#101014; }
+  ::-webkit-scrollbar-thumb { background:#2a2a36; border-radius:4px; }
+  ::-webkit-scrollbar-thumb:hover { background:#3a3a4a; }
+  .video-stage-bg {
+    background: radial-gradient(ellipse at center, #1e1e27 0%, #09090b 70%);
+  }
+  @keyframes stagepulse { 0%,100% { opacity:.6; } 50% { opacity:1; } }
+  .video-stage-bg { animation: stagepulse 6s ease-in-out infinite; }
+  .caption-hormozi { font-weight:800; text-transform:uppercase; letter-spacing:-0.02em;
+    color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.8), 0 0 2px rgba(0,0,0,.9); }
+  .caption-hormozi .active-word { color:#818cf8; }
+  .clip-card { transition:border-color .15s, background .15s; cursor:pointer; }
+  .clip-card:hover { border-color:#4f46e5; background:#16161d; }
+  .clip-card.active { border-color:#6366f1; background:#16161d; }
+  .toggle-checkbox { display:none; }
+  .toggle-label { width:34px; height:18px; background:#2a2a36; border-radius:9px;
+    position:relative; display:inline-block; cursor:pointer; transition:background .15s; flex-shrink:0; }
+  .toggle-label::after { content:''; position:absolute; width:14px; height:14px; border-radius:50%;
+    background:#9ca3af; top:2px; left:2px; transition:all .15s; }
+  .toggle-checkbox:checked + .toggle-label { background:#6366f1; }
+  .toggle-checkbox:checked + .toggle-label::after { left:18px; background:#fff; }
+  .ratio-btn { transition:all .15s; }
+  .ratio-btn.on { background:#6366f1; color:#fff; border-color:#6366f1; }
+  .mode-tab.on { color:#fff; border-bottom:2px solid #6366f1; }
+  .track-lane { background:
+    repeating-linear-gradient(90deg, #16161d 0px, #16161d 39px, #1e1e27 39px, #1e1e27 40px); }
+</style>
+</head>
+<body class="min-h-screen flex flex-col text-sm overflow-hidden">
+
+<!-- Hidden functional plumbing: ids main.js binds to, no visual clutter -->
+<div class="hidden">
+  <input id="token" type="password">
+  <select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option></select>
+  <select id="fps"><option selected>30</option><option>25</option><option>24</option></select>
+  <input id="target" type="number">
+  <input type="checkbox" id="silence" checked>
+  <input type="checkbox" id="scenes">
+  <input type="checkbox" id="captions" checked>
+  <input type="checkbox" id="audio" checked>
+  <input type="checkbox" id="cloud" checked>
+  <input type="checkbox" id="confirm">
+  <button id="connect"></button>
+  <button id="build"></button>
+  <button id="preset"></button>
+  <span id="presetLabel"></span>
+  <button id="review"></button>
+  <button id="export"></button>
+  <button id="reject"></button>
+  <button id="verify"></button>
+  <button id="failed"></button>
+  <pre id="out"></pre>
+</div>
+
+<!-- Top navbar -->
+<header class="h-14 flex items-center justify-between px-4 bg-surface-900 border-b border-surface-800 flex-shrink-0">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-accent-500 to-accent-400 flex items-center justify-center font-extrabold text-white">C</div>
+    <span class="font-bold text-white">ClipFlow AI Studio</span>
+    <span class="text-surface-700">|</span>
+    <span class="text-gray-400 text-xs" id="host">Connecting…</span>
+  </div>
+  <div class="flex items-center gap-1 text-xs">
+    <button class="mode-tab on px-3 py-2 text-gray-300 border-b-2 border-transparent -mb-px">Prompt</button>
+    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px">Editor</button>
+    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px">Automation</button>
+  </div>
+  <div class="flex items-center gap-3">
+    <span id="status" class="text-xs text-gray-500 max-w-[280px] truncate">Start the local backend, then connect.</span>
+    <button id="btn-export-top" class="px-4 py-2 bg-accent-500 hover:bg-accent-600 text-white rounded-lg text-xs font-semibold disabled:opacity-40" disabled>Export 1080p</button>
+  </div>
+</header>
+
+<div class="flex-1 flex min-h-0">
+
+  <!-- Left sidebar: AI prompt + settings -->
+  <aside class="w-[300px] flex-shrink-0 bg-surface-900 border-r border-surface-800 flex flex-col overflow-y-auto">
+    <div class="p-4 space-y-4">
+      <div>
+        <label class="text-xs font-semibold text-gray-300 block mb-2">AI Editing Brief</label>
+        <textarea id="prompt" rows="6"
+          class="w-full bg-surface-850 border border-surface-700 rounded-lg p-3 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-accent-500 resize-none"
+          placeholder="Describe how to edit this footage…">Create a 30-second montage. Keep selection order. Remove unnecessary pauses. Use a warm look.</textarea>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="btn-rewrite" class="flex-1 px-3 py-2 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300">Rewrite Hook</button>
+        <button id="btn-build" class="flex-1 px-3 py-2 bg-accent-500 hover:bg-accent-600 rounded-lg text-xs font-semibold text-white disabled:opacity-40">Build AI Edit</button>
+      </div>
+
+      <div class="border-t border-surface-800 pt-4">
+        <label class="text-xs font-semibold text-gray-300 block mb-2">Caption Style</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="hormozi">Hormozi</button>
+          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="minimal">Minimal</button>
+          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="energy">Energy</button>
+        </div>
+      </div>
+
+      <div class="border-t border-surface-800 pt-4">
+        <label class="text-xs font-semibold text-gray-300 block mb-2">Aspect Ratio</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button class="ratio-btn on px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="16:9">16:9</button>
+          <button class="ratio-btn px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="9:16">9:16</button>
+          <button class="ratio-btn px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="1:1">1:1</button>
+        </div>
+      </div>
+
+      <div class="border-t border-surface-800 pt-4">
+        <label class="text-xs font-semibold text-gray-300 block mb-3">Automation</label>
+        <div class="space-y-3 text-xs">
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Remove long quiet gaps">
+            <span>Remove silence</span>
+            <input type="checkbox" id="tgl-silence" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          </label>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Compress and limit existing audio">
+            <span>Audio polish</span>
+            <input type="checkbox" id="tgl-audio" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          </label>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Generate optional SRT captions">
+            <span>Captions</span>
+            <input type="checkbox" id="tgl-captions" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          </label>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Split at detected scene changes">
+            <span>Scene split</span>
+            <input type="checkbox" id="tgl-scenes" class="toggle-checkbox"><span class="toggle-label"></span>
+          </label>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Allow cloud planning (prompt, filenames and metadata only)">
+            <span>Cloud planning</span>
+            <input type="checkbox" id="tgl-cloud" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="border-t border-surface-800 pt-4">
+        <label class="text-xs font-semibold text-gray-300 block mb-2">Target length (seconds)</label>
+        <input id="tgt-display" type="number" min="1" max="600"
+          class="w-full bg-surface-850 border border-surface-700 rounded-lg p-2 text-xs text-gray-200 focus:outline-none focus:border-accent-500" placeholder="Auto">
+      </div>
+    </div>
+  </aside>
+
+  <!-- Center: preview -->
+  <main class="flex-1 flex flex-col min-w-0 bg-surface-950">
+    <div class="flex-1 flex items-center justify-center p-6 min-h-0">
+      <div class="w-full max-w-2xl aspect-video bg-surface-900 border border-surface-800 rounded-xl video-stage-bg flex items-center justify-center relative overflow-hidden">
+        <div class="text-center">
+          <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-accent-500/20 border border-accent-500/40 flex items-center justify-center">
+            <svg class="w-6 h-6 text-accent-400" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+          <p class="text-gray-400 text-sm font-medium">AI-built sequence preview</p>
+          <p class="text-gray-600 text-xs mt-1">Build an edit, then review the timeline in Premiere</p>
+        </div>
+        <div class="absolute bottom-4 left-0 right-0 text-center">
+          <span class="caption-hormozi text-lg">Your captions render here</span>
+        </div>
+      </div>
+    </div>
+    <div class="h-12 flex items-center justify-center gap-4 border-t border-surface-800 flex-shrink-0">
+      <button id="btn-preset" class="px-3 py-1.5 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300">Export preset (.epr)</button>
+      <span id="presetLabel2" class="text-xs text-gray-600">No preset selected</span>
+      <button id="btn-review" class="px-3 py-1.5 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300 disabled:opacity-40" disabled>Prepare review</button>
+      <button id="btn-reject" class="px-3 py-1.5 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300 disabled:opacity-40" disabled>Reject</button>
+      <button id="btn-verify" class="px-3 py-1.5 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300 disabled:opacity-40" disabled>Verify export</button>
+      <button id="btn-failed" class="px-3 py-1.5 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-red-400 disabled:opacity-40" disabled>Mark failed</button>
+    </div>
+  </main>
+
+  <!-- Right sidebar: viral clips + review -->
+  <aside class="w-[300px] flex-shrink-0 bg-surface-900 border-l border-surface-800 flex flex-col overflow-y-auto">
+    <div class="p-4 space-y-4">
+      <div>
+        <label class="text-xs font-semibold text-gray-300 block mb-3">Extracted Viral Clips</label>
+        <div class="space-y-2">
+          <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
+            <div class="flex items-center justify-between mb-1"><span class="text-xs font-semibold text-gray-200">Job status</span><span class="text-[10px] text-accent-400 font-medium">Live</span></div>
+            <p class="text-[11px] text-gray-500" id="job-state">Waiting for build…</p>
+          </div>
+          <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
+            <p class="text-[11px] text-gray-400">Backend</p>
+            <p class="text-[11px] text-gray-600 mt-0.5">127.0.0.1:8765 · auto-connect</p>
+          </div>
+          <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
+            <p class="text-[11px] text-gray-400">Last response</p>
+            <p class="text-[11px] text-gray-600 mt-0.5 break-all" id="last-resp">—</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-surface-800 pt-4">
+        <label class="flex items-start gap-2 text-[11px] text-gray-400 cursor-pointer">
+          <input id="approve" type="checkbox" class="mt-0.5 accent-indigo-500">
+          <span>I reviewed the whole sequence and approve this exact revision for final export.</span>
+        </label>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Bottom timeline (visual mock track) -->
+<footer class="h-24 bg-surface-900 border-t border-surface-800 flex-shrink-0 flex">
+  <div class="w-[300px] flex-shrink-0 border-r border-surface-800 p-2 space-y-1">
+    <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">V2 · Captions</div>
+    <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">V1 · Video</div>
+    <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">A1 · Audio</div>
+  </div>
+  <div class="flex-1 relative overflow-hidden p-2 space-y-1">
+    <div class="h-5 rounded track-lane"></div>
+    <div class="h-5 rounded track-lane relative">
+      <div class="absolute left-0 top-0 bottom-0 w-1/3 bg-accent-500/30 border border-accent-500/50 rounded"></div>
+    </div>
+    <div class="h-5 rounded track-lane relative">
+      <div class="absolute left-0 top-0 bottom-0 w-1/3 bg-emerald-500/20 border border-emerald-500/40 rounded"></div>
+    </div>
+  </div>
+</footer>
+
+<script src="main.js"></script>
+<script>
+// Bridge visible mockup controls onto the hidden functional ids main.js binds to.
+const $b = id => document.getElementById(id);
+const sync = {};
+sync.prompt = null; // #prompt is the real input
+const tgt = $b('target');
+const tgtDisp = $b('tgt-display');
+tgtDisp.addEventListener('input', () => { tgt.value = tgtDisp.value; });
+tgtDisp.value && (tgt.value = tgtDisp.value);
+
+function bindToggle(tglId, hiddenId) {
+  const t = $b(tglId), h = $b(hiddenId);
+  t.checked = h.checked;
+  t.addEventListener('change', () => { h.checked = t.checked; });
+}
+bindToggle('tgl-silence', 'silence');
+bindToggle('tgl-audio', 'audio');
+bindToggle('tgl-captions', 'captions');
+bindToggle('tgl-scenes', 'scenes');
+bindToggle('tgl-cloud', 'cloud');
+
+document.querySelectorAll('.ratio-btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.ratio-btn').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  $b('ratio').value = b.dataset.ratio;
+}));
+
+document.querySelectorAll('.cap-style').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.cap-style').forEach(x => x.classList.remove('on','border-accent-500','text-gray-200'));
+  b.classList.add('on','border-accent-500','text-gray-200');
+}));
+
+// Visible buttons trigger the hidden flow buttons main.js listens to.
+const click = (from, to) => { const f = $b(from), t = $b(to); if (f && t) f.addEventListener('click', () => t.click()); };
+click('btn-build', 'build');
+click('btn-export-top', 'export');
+click('btn-preset', 'preset');
+click('btn-review', 'review');
+click('btn-reject', 'reject');
+click('btn-verify', 'verify');
+click('btn-failed', 'failed');
+
+// Approve checkbox mirrors hidden #confirm; #export enabled state follows it.
+const appr = $b('approve'), conf = $b('confirm');
+appr.addEventListener('change', () => { conf.checked = appr.checked; conf.dispatchEvent(new Event('change')); });
+conf.addEventListener('change', () => { appr.checked = conf.checked; });
+
+// Mirror disabled states of hidden buttons onto visible ones.
+const pairs = [['build','btn-build'],['preset','btn-preset'],['review','btn-review'],
+  ['export','btn-export-top'],['reject','btn-reject'],['verify','btn-verify'],['failed','btn-failed']];
+pairs.forEach(([h, v]) => {
+  const hb = $b(h), vb = $b(v);
+  const reflect = () => { vb.disabled = hb.disabled; };
+  new MutationObserver(reflect).observe(hb, { attributes: true, attributeFilter: ['disabled'] });
+  reflect();
+});
+
+// Mirror preset label and status text.
+const pl = $b('presetLabel'), pl2 = $b('presetLabel2');
+new MutationObserver(() => { pl2.textContent = pl.textContent; }).observe(pl, { childList: true, subtree: true, characterData: true });
+pl2.textContent = pl.textContent;
+const st = $b('status');
+const last = $b('last-resp');
+new MutationObserver(() => { last.textContent = st.textContent; }).observe(st, { childList: true, subtree: true, characterData: true });
+
+// Job state line follows #out (waitJob writes progress there).
+const out = $b('out');
+new MutationObserver(() => { $b('job-state').textContent = out.textContent.trim().split('\n').pop() || 'Waiting for build…'; })
+  .observe(out, { childList: true, subtree: true, characterData: true });
+</script>
+</body>
+</html>
