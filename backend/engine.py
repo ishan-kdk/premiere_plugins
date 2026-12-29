@@ -46,7 +46,12 @@ def media_path(raw, roots):
     p=Path(raw)
     if not p.is_absolute(): raise ValueError("Media path must be absolute")
     p=p.resolve(strict=True)
-    if not any(p.is_relative_to(r.resolve()) for r in roots): raise ValueError("Media outside configured roots")
+    resolved_roots = [r.resolve() for r in roots]
+    if not any(p.is_relative_to(rr) for rr in resolved_roots):
+        # Log mismatch for debugging
+        with open("backend.log", "a") as f:
+            f.write(f"DEBUG: Path mismatch. p={p} (type={type(p)}), roots={resolved_roots}\n")
+        raise ValueError(f"Media outside configured roots: {p} not in {resolved_roots}")
     if not p.is_file() or p.suffix.lower() not in VIDEO_EXT: raise ValueError("Unsupported video file")
     return p
 
