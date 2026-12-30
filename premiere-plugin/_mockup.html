@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipFlow AI — Prompt-to-Video & Viral Clip Editor</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            surface: {
+              950: '#09090b',
+              900: '#101014',
+              850: '#16161d',
+              800: '#1e1e27',
+              700: '#2a2a36',
+            },
+            accent: {
+              500: '#6366f1',
+              400: '#818cf8',
+              glow: 'rgba(99, 102, 241, 0.25)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbars for studio panels */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #101014; }
+    ::-webkit-scrollbar-thumb { background: #2a2a36; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f52; }
+
+    /* Animated subtle gradient background inside the simulated 9:16 video preview */
+    @keyframes studioPulse {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+    .video-stage-bg {
+      background: linear-gradient(135deg, #1b1730 0%, #0f172a 35%, #1e1b2e 70%, #0c1220 100%);
+      background-size: 200% 200%;
+      animation: studioPulse 10s ease infinite;
+    }
+
+    /* Custom caption styles */
+    .caption-hormozi {
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.9), -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+      letter-spacing: -0.02em;
+    }
+    .caption-minimal {
+      background: rgba(9, 9, 11, 0.72);
+      backdrop-filter: blur(8px);
+      text-shadow: none;
+    }
+    .caption-energy {
+      text-shadow: 0 0 20px rgba(250, 204, 21, 0.55), 0 4px 10px rgba(0, 0, 0, 0.95);
+      font-style: italic;
+    }
+
+    /* Smooth active word pop */
+    .active-word {
+      display: inline-block;
+      transition: transform 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+    }
+    .active-word.is-active {
+      color: #fde047;
+      transform: scale(1.09);
+    }
+
+    /* Hide default checkbox for custom toggles */
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #6366f1;
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(16px);
+    }
+
+    /* Toast notification animation */
+    @keyframes slideUpFade {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s ease forwards;
+    }
+  </style>
+</head>
+<body class="bg-surface-950 text-zinc-100 font-sans antialiased overflow-x-hidden select-none">
+
+  <!-- Main App Shell -->
+  <div class="flex flex-col min-h-screen lg:h-screen lg:overflow-hidden">
+
+    <!-- 1. Top Navigation Bar -->
+    <header class="h-14 shrink-0 bg-surface-900 border-b border-surface-700/80 px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
+      <!-- Left: Logo & Project Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+            <!-- ClipFlow Lightning/Film SVG Icon -->
+            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </div>
+          <span class="font-bold tracking-tight text-sm sm:text-base text-white">ClipFlow <span class="text-indigo-400">AI</span></span>
+        </div>
+
+        <div class="hidden sm:block h-5 w-px bg-surface-700"></div>
+
+        <div class="hidden md:flex items-center gap-2 min-w-0">
+          <span class="text-xs font-medium text-zinc-300 truncate bg-surface-850 border border-surface-700 rounded-md px-2.5 py-1 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-zinc-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            Podcast_Ep42_Viral_Clips
+          </span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 rounded">Saved</span>
+        </div>
+      </div>
+
+      <!-- Center: Mode Switcher Tabs -->
+      <nav class="hidden xl:flex items-center bg-surface-950 p-1 rounded-xl border border-surface-700/70" aria-label="Editor Modes">
+        <button data-mode="prompt" class="mode-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-zinc-400 hover:text-white flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+          Prompt to Video
+        </button>
+        <button data-mode="editor" class="mode-tab active-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-surface-800 text-white shadow-sm border border-surface-700 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+          Viral Clip Editor
+        </button>
+        <button data-mode="automation" class="mode-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-zinc-400 hover:text-white flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Automation Rules
+        </button>
+      </nav>
+
+      <!-- Right: Actions & User Avatar -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button id="btn-export-top" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/25 transition-all flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Export 1080p</span>
+        </button>
+        <button class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 p-[2px] hover:scale-105 transition-transform" title="Account Profile">
+          <img
+            src="https://placehold.co/64x64/18181b/e4e4e7?text=AR"
+            alt="User avatar"
+            class="w-full h-full rounded-full object-cover"
+          />
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile/Tablet Mode Switcher -->
+    <div class="flex xl:hidden items-center justify-center bg-surface-900 border-b border-surface-700/80 px-2 py-1.5 gap-1 overflow-x-auto">
+      <button data-mode="prompt" class="mode-tab px-3 py-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-white whitespace-nowrap">Prompt to Video</button>
+      <button data-mode="editor" class="mode-tab active-tab px-3 py-1 rounded-lg text-xs font-semibold bg-surface-800 text-white border border-surface-700 whitespace-nowrap">Viral Clip Editor</button>
+      <button data-mode="automation" class="mode-tab px-3 py-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-white whitespace-nowrap">Automation Rules</button>
+    </div>
+
+    <!-- Main Workspace (3-Column Grid) -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
+
+      <!-- 2. Left Sidebar: Prompt, Presets, Aspect Ratio & Automation Toggles -->
+      <aside class="lg:col-span-3 bg-surface-900 border-b lg:border-b-0 lg:border-r border-surface-700/80 flex flex-col min-h-0 lg:overflow-y-auto p-4 gap-5">
+
+        <!-- Prompt Input Box -->
+        <section>
+          <div class="flex items-center justify-between mb-2">
+            <label for="prompt-input" class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+              AI Prompt / Caption Override
+            </label>
+            <span class="text-[10px] text-zinc-500">Live Sync</span>
+          </div>
+          <div class="bg-surface-950 border border-surface-700 focus-within:border-indigo-500 rounded-xl p-2.5 transition-colors">
+            <textarea
+              id="prompt-input"
+              rows="3"
+              class="w-full bg-transparent text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none leading-relaxed"
+              placeholder="Describe your video or editing instructions..."
+            >Most people get this completely wrong</textarea>
+            <div class="flex items-center justify-between pt-2 mt-2 border-t border-surface-800">
+              <button id="btn-ai-rewrite" class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                Rewrite Hook
+              </button>
+              <button id="btn-apply-prompt" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-all active:scale-95">
+                Apply to Preview
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Style Presets -->
+        <section>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Caption Style Presets</h3>
+          <div class="grid grid-cols-1 gap-2">
+            <button data-style="hormozi" class="preset-btn active-preset w-full p-2.5 rounded-xl border border-indigo-500 bg-indigo-500/10 text-left flex items-center justify-between transition-all">
+              <div>
+                <p class="text-xs font-bold text-white">Hormozi Captions</p>
+                <p class="text-[11px] text-zinc-400">Bold white + yellow pop highlight</p>
+              </div>
+              <span class="text-xs font-black tracking-tight text-yellow-300 bg-black/70 px-2 py-0.5 rounded">WOW!</span>
+            </button>
+            <button data-style="minimal" class="preset-btn w-full p-2.5 rounded-xl border border-surface-700 bg-surface-850 hover:border-zinc-500 text-left flex items-center justify-between transition-all">
+              <div>
+                <p class="text-xs font-semibold text-zinc-200">Minimalist</p>
+                <p class="text-[11px] text-zinc-400">Clean frosted glass pill bar</p>
+              </div>
+              <span class="text-[11px] font-medium text-zinc-200 bg-zinc-800 px-2 py-0.5 rounded">Clean</span>
+            </button>
+            <button data-style="energy" class="preset-btn w-full p-2.5 rounded-xl border border-surface-700 bg-surface-850 hover:border-zinc-500 text-left flex items-center justify-between transition-all">
+              <div>
+                <p class="text-xs font-semibold text-zinc-200">High Energy</p>
+                <p class="text-[11px] text-zinc-400">Italic kinetic glow & zoom</p>
+              </div>
+              <span class="text-xs font-extrabold italic text-amber-300 px-2 py-0.5">FAST</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Aspect Ratio Selector -->
+        <section>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Aspect Ratio</h3>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-ratio="9:16" class="ratio-btn active-ratio py-2 rounded-xl border border-indigo-500 bg-indigo-500/10 text-indigo-300 text-xs font-semibold flex flex-col items-center gap-1 transition-all">
+              <span class="w-3.5 h-5 rounded-sm border-2 border-current"></span>
+              <span>9:16</span>
+            </button>
+            <button data-ratio="16:9" class="ratio-btn py-2 rounded-xl border border-surface-700 bg-surface-850 text-zinc-400 hover:text-white text-xs font-semibold flex flex-col items-center gap-1 transition-all">
+              <span class="w-5 h-3.5 rounded-sm border-2 border-current my-0.5"></span>
+              <span>16:9</span>
+            </button>
+            <button data-ratio="1:1" class="ratio-btn py-2 rounded-xl border border-surface-700 bg-surface-850 text-zinc-400 hover:text-white text-xs font-semibold flex flex-col items-center gap-1 transition-all">
+              <span class="w-4 h-4 rounded-sm border-2 border-current my-0.5"></span>
+              <span>1:1</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Automation Toggles -->
+        <section>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Quick Automations</h3>
+          <div class="space-y-2.5 bg-surface-850 border border-surface-700/80 rounded-xl p-3">
+            <!-- Toggle 1 -->
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-medium text-zinc-200">Auto-Cut Silences &gt; 0.4s</p>
+                <p class="text-[10px] text-zinc-500">FFmpeg jump-cut pass</p>
+              </div>
+              <div class="relative shrink-0">
+                <input type="checkbox" id="toggle-silence" class="toggle-checkbox sr-only" checked />
+                <label for="toggle-silence" class="toggle-label block w-9 h-5 rounded-full bg-surface-700 cursor-pointer transition-colors">
+                  <span class="toggle-dot block w-3.5 h-3.5 mt-[3px] ml-[3px] rounded-full bg-white shadow transition-transform"></span>
+                </label>
+              </div>
+            </div>
+            <div class="h-px bg-surface-700/60"></div>
+            <!-- Toggle 2 -->
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-medium text-zinc-200">Remove Filler Words</p>
+                <p class="text-[10px] text-zinc-500">Strips "um", "uh", "like"</p>
+              </div>
+              <div class="relative shrink-0">
+                <input type="checkbox" id="toggle-fillers" class="toggle-checkbox sr-only" checked />
+                <label for="toggle-fillers" class="toggle-label block w-9 h-5 rounded-full bg-surface-700 cursor-pointer transition-colors">
+                  <span class="toggle-dot block w-3.5 h-3.5 mt-[3px] ml-[3px] rounded-full bg-white shadow transition-transform"></span>
+                </label>
+              </div>
+            </div>
+            <div class="h-px bg-surface-700/60"></div>
+            <!-- Toggle 3 -->
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-medium text-zinc-200">Normalize Audio -14 LUFS</p>
+                <p class="text-[10px] text-zinc-500">Social loudness standard</p>
+              </div>
+              <div class="relative shrink-0">
+                <input type="checkbox" id="toggle-audio" class="toggle-checkbox sr-only" checked />
+                <label for="toggle-audio" class="toggle-label block w-9 h-5 rounded-full bg-surface-700 cursor-pointer transition-colors">
+                  <span class="toggle-dot block w-3.5 h-3.5 mt-[3px] ml-[3px] rounded-full bg-white shadow transition-transform"></span>
+                </label>
+              </div>
+            </div>
+            <div class="h-px bg-surface-700/60"></div>
+            <!-- Toggle 4 -->
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-medium text-zinc-200">Face Tracking Crop</p>
+                <p class="text-[10px] text-zinc-500">Auto-centers active speaker</p>
+              </div>
+              <div class="relative shrink-0">
+                <input type="checkbox" id="toggle-face" class="toggle-checkbox sr-only" />
+                <label for="toggle-face" class="toggle-label block w-9 h-5 rounded-full bg-surface-700 cursor-pointer transition-colors">
+                  <span class="toggle-dot block w-3.5 h-3.5 mt-[3px] ml-[3px] rounded-full bg-white shadow transition-transform"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- 3. Central Video Preview Canvas -->
+      <main class="lg:col-span-6 bg-surface-950 flex flex-col items-center justify-between p-4 sm:p-6 min-h-[460px] lg:min-h-0 relative overflow-hidden">
+        <!-- Subtle Top Mode Indicator Pill -->
+        <div class="w-full flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span id="mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-850 border border-surface-700 text-zinc-300">
+              <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+              Viral Clip Editor Mode
+            </span>
+            <span id="ratio-badge" class="text-[11px] font-mono text-zinc-500">1080 × 1920 • 30fps</span>
+          </div>
+          <div class="text-[11px] font-mono text-zinc-400 bg-surface-900 border border-surface-800 px-2.5 py-1 rounded-lg">
+            <span id="current-timecode" class="text-white font-semibold">00:08.4</span> / <span id="total-timecode">00:46.5</span>
+          </div>
+        </div>
+
+        <!-- Preview Frame Container -->
+        <div class="flex-1 w-full flex items-center justify-center min-h-0">
+          <div
+            id="preview-frame"
+            class="video-stage-bg relative rounded-2xl border border-surface-700/90 shadow-2xl shadow-black/70 overflow-hidden transition-all duration-300 flex flex-col justify-between aspect-[9/16] h-[340px] sm:h-[400px] lg:h-full max-h-[500px]"
+          >
+            <!-- Top Mock Overlay inside Video -->
+            <div class="p-3 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent z-10">
+              <span class="text-[10px] font-bold uppercase tracking-wider bg-red-600/90 text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                AI Cut
+              </span>
+              <span id="preview-clip-badge" class="text-[10px] font-semibold bg-black/50 backdrop-blur text-zinc-200 border border-white/10 px-2 py-0.5 rounded-full">
+                Clip 01 • 94/100
+              </span>
+            </div>
+
+            <!-- Simulated Speaker / Studio Visual Center -->
+            <div class="flex-1 flex flex-col items-center justify-center relative px-4">
+              <!-- Fake face tracking bounding box (visible when toggle is on) -->
+              <div id="face-track-box" class="hidden absolute inset-x-8 top-6 bottom-12 border-2 border-dashed border-emerald-400/70 rounded-xl pointer-events-none">
+                <span class="absolute -top-2.5 left-2 bg-emerald-500 text-black text-[9px] font-bold px-1.5 py-0.5 rounded">FACE TRACK 99%</span>
+              </div>
+
+              <!-- Stylized Speaker Avatar Silhouette / Podcast Scene -->
+              <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-tr from-indigo-500/30 to-fuchsia-500/30 border border-white/15 flex items-center justify-center mb-3 shadow-inner">
+                <svg class="w-14 h-14 text-indigo-200/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" y1="19" x2="12" y2="22"/>
+                </svg>
+              </div>
+              <div class="flex items-end gap-1 h-6" id="mini-eq">
+                <span class="w-1 bg-indigo-400 rounded-full h-2 animate-pulse"></span>
+                <span class="w-1 bg-purple-400 rounded-full h-5 animate-pulse" style="animation-delay:0.1s"></span>
+                <span class="w-1 bg-fuchsia-400 rounded-full h-3 animate-pulse" style="animation-delay:0.2s"></span>
+                <span class="w-1 bg-indigo-400 rounded-full h-6 animate-pulse" style="animation-delay:0.15s"></span>
+                <span class="w-1 bg-purple-400 rounded-full h-4 animate-pulse" style="animation-delay:0.3s"></span>
+              </div>
+            </div>
+
+            <!-- Bold Animated-Style Karaoke Captions Overlay -->
+            <div class="p-4 pb-6 bg-gradient-to-t from-black/80 via-black/30 to-transparent z-10 text-center">
+              <div id="caption-overlay" class="caption-hormozi font-black uppercase text-lg sm:text-xl leading-tight text-white rounded-xl px-2 py-1 inline-block">
+                <!-- Words injected by JS -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playback Controls Bar -->
+        <div class="mt-4 flex items-center gap-2 sm:gap-3 bg-surface-900 border border-surface-700/80 rounded-2xl px-3 sm:px-4 py-2 shadow-lg">
+          <button id="btn-prev" class="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-surface-800 transition-colors" title="Previous clip">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+          <button id="btn-play" class="w-9 h-9 rounded-full bg-white text-black hover:bg-zinc-200 flex items-center justify-center shadow transition-transform active:scale-95" title="Play / Pause">
+            <svg id="icon-play" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg id="icon-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+          <button id="btn-next" class="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-surface-800 transition-colors" title="Next clip">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+          <div class="h-5 w-px bg-surface-700 mx-1"></div>
+          <span class="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            -14 LUFS
+          </span>
+        </div>
+      </main>
+
+      <!-- 4. Right Sidebar: Extracted Viral Clips -->
+      <aside class="lg:col-span-3 bg-surface-900 border-t lg:border-t-0 lg:border-l border-surface-700/80 flex flex-col min-h-0 lg:overflow-y-auto p-4 gap-3">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            Extracted Viral Clips
+          </h2>
+          <span class="text-[11px] font-semibold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full">3 Ready</span>
+        </div>
+
+        <!-- Clips List Container -->
+        <div id="clips-list" class="space-y-3">
+          <!-- Clip 1 -->
+          <div data-clip-index="0" class="clip-card cursor-pointer rounded-xl p-3 border border-indigo-500 bg-surface-850 ring-1 ring-indigo-500/40 transition-all hover:bg-surface-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full">94/100 Viral</span>
+              <span class="text-[11px] font-mono text-zinc-400">00:46</span>
+            </div>
+            <h3 class="text-xs sm:text-sm font-bold text-white leading-snug mb-1.5">"Most people get this completely wrong"</h3>
+            <p class="text-[11px] text-zinc-400 line-clamp-2 mb-3">Strong contrarian hook with fast pacing and clean payoff conclusion.</p>
+            <div class="flex items-center gap-2">
+              <button class="btn-clip-preview flex-1 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 text-[11px] font-semibold border border-indigo-500/30 transition-colors">Preview</button>
+              <button class="btn-clip-export px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-[11px] font-semibold transition-colors">Export</button>
+            </div>
+          </div>
+
+          <!-- Clip 2 -->
+          <div data-clip-index="1" class="clip-card cursor-pointer rounded-xl p-3 border border-surface-700 bg-surface-850 transition-all hover:border-zinc-500 hover:bg-surface-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 rounded-full">88/100 Viral</span>
+              <span class="text-[11px] font-mono text-zinc-400">00:34</span>
+            </div>
+            <h3 class="text-xs sm:text-sm font-bold text-white leading-snug mb-1.5">"Here is the 3-step AI editing loop"</h3>
+            <p class="text-[11px] text-zinc-400 line-clamp-2 mb-3">Actionable breakdown ideal for high saves and shares on Reels.</p>
+            <div class="flex items-center gap-2">
+              <button class="btn-clip-preview flex-1 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-[11px] font-semibold transition-colors">Preview</button>
+              <button class="btn-clip-export px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-[11px] font-semibold transition-colors">Export</button>
+            </div>
+          </div>
+
+          <!-- Clip 3 -->
+          <div data-clip-index="2" class="clip-card cursor-pointer rounded-xl p-3 border border-surface-700 bg-surface-850 transition-all hover:border-zinc-500 hover:bg-surface-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 bg-sky-500/15 border border-sky-500/25 px-2 py-0.5 rounded-full">82/100 Viral</span>
+              <span class="text-[11px] font-mono text-zinc-400">00:52</span>
+            </div>
+            <h3 class="text-xs sm:text-sm font-bold text-white leading-snug mb-1.5">"Why short-form retention drops at 4s"</h3>
+            <p class="text-[11px] text-zinc-400 line-clamp-2 mb-3">Curiosity-gap opener with great audience debate potential.</p>
+            <div class="flex items-center gap-2">
+              <button class="btn-clip-preview flex-1 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-[11px] font-semibold transition-colors">Preview</button>
+              <button class="btn-clip-export px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-[11px] font-semibold transition-colors">Export</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 5. Bottom Multi-Track Timeline Editor Panel -->
+    <footer class="h-44 sm:h-48 shrink-0 bg-surface-900 border-t border-surface-700/80 flex flex-col z-20">
+      <!-- Timeline Toolbar -->
+      <div class="h-9 px-3 sm:px-4 border-b border-surface-800 flex items-center justify-between">
+        <div class="flex items-center gap-3 text-[11px] text-zinc-400">
+          <span class="font-semibold text-zinc-200 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
+            Timeline
+          </span>
+          <span class="hidden sm:inline text-zinc-600">|</span>
+          <span class="hidden sm:inline">Click or drag playhead to scrub</span>
+        </div>
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-2">
+          <button id="zoom-out" class="p-1 rounded hover:bg-surface-800 text-zinc-400 hover:text-white" title="Zoom out">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <span id="zoom-label" class="text-[11px] font-mono text-zinc-400 w-9 text-center">100%</span>
+          <button id="zoom-in" class="p-1 rounded hover:bg-surface-800 text-zinc-400 hover:text-white" title="Zoom in">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Timeline Lanes & Playhead -->
+      <div class="flex-1 flex min-h-0 overflow-hidden">
+        <!-- Track Headers -->
+        <div class="w-24 sm:w-32 shrink-0 bg-surface-950 border-r border-surface-800 flex flex-col justify-around py-2 px-2.5 text-[10px] sm:text-[11px] font-semibold text-zinc-400">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+            Video Track
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Audio Wave
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            Captions
+          </div>
+        </div>
+
+        <!-- Scrollable Track Area -->
+        <div id="timeline-track-area" class="flex-1 relative overflow-x-auto overflow-y-hidden bg-surface-950 cursor-pointer">
+          <div id="timeline-inner" class="relative h-full min-w-full flex flex-col justify-around py-2 px-2" style="width: 100%;">
+            <!-- Time Ruler Ticks -->
+            <div class="absolute top-0 inset-x-0 h-4 border-b border-surface-800/80 flex justify-between px-2 text-[9px] font-mono text-zinc-600 pointer-events-none">
+              <span>00:00</span><span>00:10</span><span>00:20</span><span>00:30</span><span>00:40</span><span>00:50</span>
+            </div>
+
+            <!-- Lane 1: Video Track -->
+            <div class="h-8 mt-3 relative flex items-center gap-1">
+              <div class="h-full flex-[3] rounded-md bg-indigo-600/35 border border-indigo-500/60 px-2 flex items-center text-[10px] font-medium text-indigo-200 truncate">Clip_01_Hook.mp4</div>
+              <div class="h-full flex-[4] rounded-md bg-indigo-600/30 border border-indigo-500/50 px-2 flex items-center text-[10px] font-medium text-indigo-200 truncate">Main_Insight_Broll.mp4</div>
+              <div class="h-full flex-[2] rounded-md bg-indigo-600/35 border border-indigo-500/60 px-2 flex items-center text-[10px] font-medium text-indigo-200 truncate">CTA_Outro.mp4</div>
+            </div>
+
+            <!-- Lane 2: Audio Waveform Visual -->
+            <div class="h-8 relative rounded-md bg-emerald-500/10 border border-emerald-500/30 flex items-center px-1 gap-[3px] overflow-hidden" id="waveform-lane">
+              <!-- Bars generated by JS -->
+            </div>
+
+            <!-- Lane 3: Dynamic Captions Track -->
+            <div class="h-7 relative flex items-center gap-1.5">
+              <div class="h-full flex-[2] rounded-md bg-amber-500/20 border border-amber-400/50 px-2 flex items-center text-[10px] font-semibold text-amber-200 truncate">Most people</div>
+              <div class="h-full flex-[2] rounded-md bg-amber-500/20 border border-amber-400/50 px-2 flex items-center text-[10px] font-semibold text-amber-200 truncate">get this</div>
+              <div class="h-full flex-[2] rounded-md bg-amber-500/20 border border-amber-400/50 px-2 flex items-center text-[10px] font-semibold text-amber-200 truncate">completely</div>
+              <div class="h-full flex-[2] rounded-md bg-amber-500/20 border border-amber-400/50 px-2 flex items-center text-[10px] font-semibold text-amber-200 truncate">wrong...</div>
+            </div>
+
+            <!-- Draggable Playhead Marker -->
+            <div id="playhead" class="absolute top-0 bottom-0 w-0.5 bg-rose-500 z-20 pointer-events-none" style="left: 18%;">
+              <div class="w-3 h-3 -ml-[5px] bg-rose-500 rounded-sm rotate-45 shadow-md shadow-rose-500/50"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-surface-800 border border-surface-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl z-50 flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-message">Action completed</span>
+  </div>
+
+  <script>
+    // --- State Management ---
+    const clips = [
+      { id: 0, badge: 'Clip 01 • 94/100', duration: 46.5, text: 'Most people get this completely wrong' },
+      { id: 1, badge: 'Clip 02 • 88/100', duration: 34.0, text: 'Here is the 3-step AI editing loop' },
+      { id: 2, badge: 'Clip 03 • 82/100', duration: 52.0, text: 'Why short-form retention drops at 4s' },
+    ];
+
+    let activeClipIndex = 0;
+    let isPlaying = false;
+    let playProgress = 18; // percentage 0..100
+    let zoomLevel = 100;
+    let playInterval = null;
+
+    // --- DOM References ---
+    const promptInput = document.getElementById('prompt-input');
+    const captionOverlay = document.getElementById('caption-overlay');
+    const previewFrame = document.getElementById('preview-frame');
+    const previewClipBadge = document.getElementById('preview-clip-badge');
+    const ratioBadge = document.getElementById('ratio-badge');
+    const modeBadge = document.getElementById('mode-badge');
+    const currentTimecodeEl = document.getElementById('current-timecode');
+    const totalTimecodeEl = document.getElementById('total-timecode');
+    const playhead = document.getElementById('playhead');
+    const timelineInner = document.getElementById('timeline-inner');
+    const timelineArea = document.getElementById('timeline-track-area');
+    const iconPlay = document.getElementById('icon-play');
+    const iconPause = document.getElementById('icon-pause');
+    const faceTrackBox = document.getElementById('face-track-box');
+
+    // --- Helper: Toast Message ---
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('toast-enter');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    // --- Render Caption Words with Active Karaoke Highlight ---
+    function renderCaption(text) {
+      const words = (text || 'Add your hook caption...').trim().split(/\s+/);
+      const activeIdx = Math.floor((playProgress / 100) * words.length) % Math.max(1, words.length);
+      captionOverlay.innerHTML = words
+        .map((w, i) => `<span class="active-word mr-1.5 ${i === activeIdx ? 'is-active' : ''}">${w}</span>`)
+        .join('');
+    }
+
+    // --- Format Timecode ---
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const ds = Math.floor((sec % 1) * 10);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${ds}`;
+    }
+
+    function updateTimeAndPlayhead() {
+      const clip = clips[activeClipIndex];
+      playhead.style.left = `${playProgress}%`;
+      const curSec = (playProgress / 100) * clip.duration;
+      currentTimecodeEl.textContent = formatTime(curSec);
+      totalTimecodeEl.textContent = formatTime(clip.duration);
+      renderCaption(promptInput.value);
+    }
+
+    // --- Generate Realistic Audio Waveform Bars ---
+    function buildWaveform() {
+      const lane = document.getElementById('waveform-lane');
+      let bars = '';
+      for (let i = 0; i < 90; i++) {
+        const h = 18 + Math.round(Math.abs(Math.sin(i * 0.45) * Math.cos(i * 0.17)) * 75);
+        bars += `<span class="flex-1 bg-emerald-400/70 rounded-full min-w-[2px]" style="height:${h}%"></span>`;
+      }
+      lane.innerHTML = bars;
+    }
+
+    // --- Select Viral Clip ---
+    function selectClip(idx) {
+      activeClipIndex = idx;
+      const clip = clips[idx];
+      promptInput.value = clip.text;
+      previewClipBadge.textContent = clip.badge;
+      playProgress = 0;
+      updateTimeAndPlayhead();
+
+      document.querySelectorAll('.clip-card').forEach((card, i) => {
+        if (i === idx) {
+          card.classList.add('border-indigo-500', 'ring-1', 'ring-indigo-500/40');
+          card.classList.remove('border-surface-700');
+        } else {
+          card.classList.remove('border-indigo-500', 'ring-1', 'ring-indigo-500/40');
+          card.classList.add('border-surface-700');
+        }
+      });
+      showToast(`Loaded ${clip.badge}`);
+    }
+
+    // --- Event Listeners: Viral Clips Cards ---
+    document.querySelectorAll('.clip-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.classList.contains('btn-clip-export')) {
+          showToast('Exporting 1080×1920 vertical clip...');
+          return;
+        }
+        selectClip(Number(card.dataset.clipIndex));
+      });
+    });
+
+    // --- Event Listeners: Mode Switcher Tabs ---
+    document.querySelectorAll('.mode-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const mode = tab.dataset.mode;
+        document.querySelectorAll('.mode-tab').forEach((t) => {
+          const isMatch = t.dataset.mode === mode;
+          t.classList.toggle('bg-surface-800', isMatch);
+          t.classList.toggle('text-white', isMatch);
+          t.classList.toggle('border', isMatch);
+          t.classList.toggle('border-surface-700', isMatch);
+          t.classList.toggle('text-zinc-400', !isMatch);
+        });
+        const labels = {
+          prompt: 'Prompt to Video Mode',
+          editor: 'Viral Clip Editor Mode',
+          automation: 'Automation Rules Mode',
+        };
+        modeBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>${labels[mode]}`;
+        showToast(`Switched to ${labels[mode]}`);
+      });
+    });
+
+    // --- Event Listeners: Caption Style Presets ---
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-btn').forEach((b) => {
+          b.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+          b.classList.add('border-surface-700', 'bg-surface-850');
+        });
+        btn.classList.add('border-indigo-500', 'bg-indigo-500/10');
+        btn.classList.remove('border-surface-700', 'bg-surface-850');
+
+        const style = btn.dataset.style;
+        captionOverlay.classList.remove('caption-hormozi', 'caption-minimal', 'caption-energy');
+        captionOverlay.classList.add(`caption-${style}`);
+        showToast(`Applied ${style} caption preset`);
+      });
+    });
+
+    // --- Event Listeners: Aspect Ratio Selector ---
+    document.querySelectorAll('.ratio-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.ratio-btn').forEach((b) => {
+          b.classList.remove('border-indigo-500', 'bg-indigo-500/10', 'text-indigo-300');
+          b.classList.add('border-surface-700', 'bg-surface-850', 'text-zinc-400');
+        });
+        btn.classList.add('border-indigo-500', 'bg-indigo-500/10', 'text-indigo-300');
+        btn.classList.remove('border-surface-700', 'bg-surface-850', 'text-zinc-400');
+
+        const ratio = btn.dataset.ratio;
+        previewFrame.classList.remove('aspect-[9/16]', 'aspect-[16/9]', 'aspect-square', 'w-full', 'max-w-[540px]', 'h-[340px]', 'sm:h-[400px]', 'lg:h-full');
+        if (ratio === '9:16') {
+          previewFrame.classList.add('aspect-[9/16]', 'h-[340px]', 'sm:h-[400px]', 'lg:h-full');
+          ratioBadge.textContent = '1080 × 1920 • 30fps';
+        } else if (ratio === '16:9') {
+          previewFrame.classList.add('aspect-[16/9]', 'w-full', 'max-w-[540px]');
+          ratioBadge.textContent = '1920 × 1080 • 30fps';
+        } else {
+          previewFrame.classList.add('aspect-square', 'h-[320px]', 'sm:h-[360px]');
+          ratioBadge.textContent = '1080 × 1080 • 30fps';
+        }
+      });
+    });
+
+    // --- Apply Prompt & AI Rewrite ---
+    document.getElementById('btn-apply-prompt').addEventListener('click', () => {
+      clips[activeClipIndex].text = promptInput.value;
+      renderCaption(promptInput.value);
+      showToast('Caption updated on live preview');
+    });
+
+    const hookSuggestions = [
+      'Stop editing podcasts manually in 2026',
+      'This 1 prompt replaces 3 hours of cutting',
+      'The secret behind 1M-view short clips',
+    ];
+    let hookIdx = 0;
+    document.getElementById('btn-ai-rewrite').addEventListener('click', () => {
+      promptInput.value = hookSuggestions[hookIdx % hookSuggestions.length];
+      hookIdx++;
+      renderCaption(promptInput.value);
+      showToast('AI generated a new high-retention hook');
+    });
+
+    // --- Automation Toggles ---
+    document.getElementById('toggle-face').addEventListener('change', (e) => {
+      faceTrackBox.classList.toggle('hidden', !e.target.checked);
+      showToast(e.target.checked ? 'Face Tracking Crop enabled' : 'Face Tracking Crop disabled');
+    });
+
+    // --- Play / Pause Simulated Timeline ---
+    function togglePlayback() {
+      isPlaying = !isPlaying;
+      iconPlay.classList.toggle('hidden', isPlaying);
+      iconPause.classList.toggle('hidden', !isPlaying);
+
+      if (isPlaying) {
+        playInterval = setInterval(() => {
+          playProgress += 0.6;
+          if (playProgress >= 100) playProgress = 0;
+          updateTimeAndPlayhead();
+        }, 120);
+      } else {
+        clearInterval(playInterval);
+      }
+    }
+
+    document.getElementById('btn-play').addEventListener('click', togglePlayback);
+    document.getElementById('btn-prev').addEventListener('click', () => selectClip((activeClipIndex + clips.length - 1) % clips.length));
+    document.getElementById('btn-next').addEventListener('click', () => selectClip((activeClipIndex + 1) % clips.length));
+    document.getElementById('btn-export-top').addEventListener('click', () => showToast('Rendering & exporting Podcast_Ep42_Viral_Clips...'));
+
+    // --- Timeline Drag/Click Scrubbing ---
+    let isDragging = false;
+    function scrub(e) {
+      const rect = timelineInner.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      playProgress = pct;
+      updateTimeAndPlayhead();
+    }
+    timelineArea.addEventListener('mousedown', (e) => { isDragging = true; scrub(e); });
+    window.addEventListener('mousemove', (e) => { if (isDragging) scrub(e); });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+
+    // --- Zoom Controls ---
+    document.getElementById('zoom-in').addEventListener('click', () => {
+      zoomLevel = Math.min(200, zoomLevel + 25);
+      timelineInner.style.width = `${zoomLevel}%`;
+      document.getElementById('zoom-label').textContent = `${zoomLevel}%`;
+    });
+    document.getElementById('zoom-out').addEventListener('click', () => {
+      zoomLevel = Math.max(100, zoomLevel - 25);
+      timelineInner.style.width = `${zoomLevel}%`;
+      document.getElementById('zoom-label').textContent = `${zoomLevel}%`;
+    });
+
+    // --- Initialize ---
+    buildWaveform();
+    updateTimeAndPlayhead();
+  </script>
+</body>
+</html>

@@ -41,7 +41,23 @@ def run(tool, args, timeout=180):
     return p.stdout,p.stderr
 
 def media_path(raw, roots):
-    # Never accept remote URLs, UNC paths, playlists or paths outside configured roots.
+    # Never accept remote URLs, UNC paths (except localhost), playlists or paths outside configured roots.
+    import re
+    # Normalize localhost UNC paths to local drive letter paths
+    # e.g., \\localhost\E$\path -> E:/path
+    def normalize_local_unc(path_str: str) -> str:
+        # Handle both backslash and forward slash UNC formats
+        match = re.match(r'^\\\\(?:localhost|127\.0\.0\.1|\.)\\([A-Za-z])\$(.*)', path_str)
+        if not match:
+            match = re.match(r'^//(?:localhost|127\.0\.0\.1|\.)/([A-Za-z])\$(.*)', path_str)
+        if match:
+            drive, rest = match.groups()
+            # rest starts with separator, strip it before replacing to avoid double slash
+            rest = rest.lstrip("\\/")
+            return f'{drive}:/' + rest.replace("\\", "/")
+        return path_str
+
+    raw = normalize_local_unc(raw)
     if raw.startswith(("\\\\","//")) or "://" in raw: raise ValueError("Only local video files are allowed")
     p=Path(raw)
     if not p.is_absolute(): raise ValueError("Media path must be absolute")

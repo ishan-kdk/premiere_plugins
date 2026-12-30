@@ -3,58 +3,13 @@
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="styles.css">
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script>
-tailwind.config = {
-  theme: {
-    extend: {
-      colors: {
-        surface: { 950:'#09090b', 900:'#101014', 850:'#16161d', 800:'#1e1e27', 700:'#2a2a36' },
-        accent: { 500:'#6366f1', 400:'#818cf8', 600:'#4f46e5' }
-      },
-      fontFamily: { sans: ['Inter','sans-serif'] }
-    }
-  }
-}
-</script>
-<style>
-  body { background:#09090b; color:#e5e7eb; font-family:'Inter',sans-serif; }
-  ::-webkit-scrollbar { width:8px; height:8px; }
-  ::-webkit-scrollbar-track { background:#101014; }
-  ::-webkit-scrollbar-thumb { background:#2a2a36; border-radius:4px; }
-  ::-webkit-scrollbar-thumb:hover { background:#3a3a4a; }
-  .video-stage-bg {
-    background: radial-gradient(ellipse at center, #1e1e27 0%, #09090b 70%);
-  }
-  @keyframes stagepulse { 0%,100% { opacity:.6; } 50% { opacity:1; } }
-  .video-stage-bg { animation: stagepulse 6s ease-in-out infinite; }
-  .caption-hormozi { font-weight:800; text-transform:uppercase; letter-spacing:-0.02em;
-    color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.8), 0 0 2px rgba(0,0,0,.9); }
-  .caption-hormozi .active-word { color:#818cf8; }
-  .clip-card { transition:border-color .15s, background .15s; cursor:pointer; }
-  .clip-card:hover { border-color:#4f46e5; background:#16161d; }
-  .clip-card.active { border-color:#6366f1; background:#16161d; }
-  .toggle-checkbox { display:none; }
-  .toggle-label { width:34px; height:18px; background:#2a2a36; border-radius:9px;
-    position:relative; display:inline-block; cursor:pointer; transition:background .15s; flex-shrink:0; }
-  .toggle-label::after { content:''; position:absolute; width:14px; height:14px; border-radius:50%;
-    background:#9ca3af; top:2px; left:2px; transition:all .15s; }
-  .toggle-checkbox:checked + .toggle-label { background:#6366f1; }
-  .toggle-checkbox:checked + .toggle-label::after { left:18px; background:#fff; }
-  .ratio-btn { transition:all .15s; }
-  .ratio-btn.on { background:#6366f1; color:#fff; border-color:#6366f1; }
-  .mode-tab.on { color:#fff; border-bottom:2px solid #6366f1; }
-  .track-lane { background:
-    repeating-linear-gradient(90deg, #16161d 0px, #16161d 39px, #1e1e27 39px, #1e1e27 40px); }
-</style>
 </head>
 <body class="min-h-screen flex flex-col text-sm overflow-hidden">
 
 <!-- Hidden functional plumbing: ids main.js binds to, no visual clutter -->
 <div class="hidden">
   <input id="token" type="password">
+  <input id="prompt" type="text">
   <select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option></select>
   <select id="fps"><option selected>30</option><option>25</option><option>24</option></select>
   <input id="target" type="number">
@@ -85,9 +40,9 @@ tailwind.config = {
     <span class="text-gray-400 text-xs" id="host">Connecting…</span>
   </div>
   <div class="flex items-center gap-1 text-xs">
-    <button class="mode-tab on px-3 py-2 text-gray-300 border-b-2 border-transparent -mb-px">Prompt</button>
-    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px">Editor</button>
-    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px">Automation</button>
+    <button class="mode-tab on px-3 py-2 text-gray-300 border-b-2 border-transparent -mb-px" data-mode="prompt">Prompt</button>
+    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px" data-mode="editor">Editor</button>
+    <button class="mode-tab px-3 py-2 text-gray-500 border-b-2 border-transparent -mb-px" data-mode="automation">Automation</button>
   </div>
   <div class="flex items-center gap-3">
     <span id="status" class="text-xs text-gray-500 max-w-[280px] truncate">Start the local backend, then connect.</span>
@@ -98,26 +53,26 @@ tailwind.config = {
 <div class="flex-1 flex min-h-0">
 
   <!-- Left sidebar: AI prompt + settings -->
-  <aside class="w-[300px] flex-shrink-0 bg-surface-900 border-r border-surface-800 flex flex-col overflow-y-auto">
+  <aside class="w-[320px] flex-shrink-0 bg-surface-900 border-r border-surface-800 flex flex-col overflow-y-auto">
     <div class="p-4 space-y-4">
       <div>
         <label class="text-xs font-semibold text-gray-300 block mb-2">AI Editing Brief</label>
-        <textarea id="prompt" rows="6"
+        <textarea id="prompt-input" rows="6"
           class="w-full bg-surface-850 border border-surface-700 rounded-lg p-3 text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-accent-500 resize-none"
           placeholder="Describe how to edit this footage…">Create a 30-second montage. Keep selection order. Remove unnecessary pauses. Use a warm look.</textarea>
       </div>
 
       <div class="flex gap-2">
-        <button id="btn-rewrite" class="flex-1 px-3 py-2 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300">Rewrite Hook</button>
-        <button id="btn-build" class="flex-1 px-3 py-2 bg-accent-500 hover:bg-accent-600 rounded-lg text-xs font-semibold text-white disabled:opacity-40">Build AI Edit</button>
+        <button id="btn-ai-rewrite" class="flex-1 px-3 py-2 bg-surface-800 hover:bg-surface-700 border border-surface-700 rounded-lg text-xs text-gray-300">Rewrite Hook</button>
+        <button id="btn-apply-prompt" class="flex-1 px-3 py-2 bg-accent-500 hover:bg-accent-600 rounded-lg text-xs font-semibold text-white disabled:opacity-40">Build AI Edit</button>
       </div>
 
       <div class="border-t border-surface-800 pt-4">
         <label class="text-xs font-semibold text-gray-300 block mb-2">Caption Style</label>
         <div class="grid grid-cols-3 gap-2">
-          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="hormozi">Hormozi</button>
-          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="minimal">Minimal</button>
-          <button class="cap-style px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-cap="energy">Energy</button>
+          <button class="preset-btn px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-style="hormozi">Hormozi</button>
+          <button class="preset-btn px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-style="minimal">Minimal</button>
+          <button class="preset-btn px-2 py-3 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400 hover:border-accent-500" data-style="energy">Energy</button>
         </div>
       </div>
 
@@ -127,6 +82,7 @@ tailwind.config = {
           <button class="ratio-btn on px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="16:9">16:9</button>
           <button class="ratio-btn px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="9:16">9:16</button>
           <button class="ratio-btn px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="1:1">1:1</button>
+          <button class="ratio-btn px-2 py-2 bg-surface-850 border border-surface-700 rounded-lg text-[11px] text-gray-400" data-ratio="4:5">4:5</button>
         </div>
       </div>
 
@@ -135,30 +91,26 @@ tailwind.config = {
         <div class="space-y-3 text-xs">
           <label class="flex items-center justify-between gap-2 text-gray-400" title="Remove long quiet gaps">
             <span>Remove silence</span>
-            <input type="checkbox" id="tgl-silence" class="toggle-checkbox" checked><span class="toggle-label"></span>
+            <input type="checkbox" id="toggle-silence" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          </label>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Remove filler words (um, uh, like)">
+            <span>Remove fillers</span>
+            <input type="checkbox" id="toggle-fillers" class="toggle-checkbox"><span class="toggle-label"></span>
           </label>
           <label class="flex items-center justify-between gap-2 text-gray-400" title="Compress and limit existing audio">
             <span>Audio polish</span>
-            <input type="checkbox" id="tgl-audio" class="toggle-checkbox" checked><span class="toggle-label"></span>
+            <input type="checkbox" id="toggle-audio" class="toggle-checkbox" checked><span class="toggle-label"></span>
           </label>
-          <label class="flex items-center justify-between gap-2 text-gray-400" title="Generate optional SRT captions">
-            <span>Captions</span>
-            <input type="checkbox" id="tgl-captions" class="toggle-checkbox" checked><span class="toggle-label"></span>
-          </label>
-          <label class="flex items-center justify-between gap-2 text-gray-400" title="Split at detected scene changes">
-            <span>Scene split</span>
-            <input type="checkbox" id="tgl-scenes" class="toggle-checkbox"><span class="toggle-label"></span>
-          </label>
-          <label class="flex items-center justify-between gap-2 text-gray-400" title="Allow cloud planning (prompt, filenames and metadata only)">
-            <span>Cloud planning</span>
-            <input type="checkbox" id="tgl-cloud" class="toggle-checkbox" checked><span class="toggle-label"></span>
+          <label class="flex items-center justify-between gap-2 text-gray-400" title="Keep speaker centered and prominent">
+            <span>Face tracking</span>
+            <input type="checkbox" id="toggle-face" class="toggle-checkbox"><span class="toggle-label"></span>
           </label>
         </div>
       </div>
 
       <div class="border-t border-surface-800 pt-4">
         <label class="text-xs font-semibold text-gray-300 block mb-2">Target length (seconds)</label>
-        <input id="tgt-display" type="number" min="1" max="600"
+        <input id="target-input" type="number" min="1" max="600"
           class="w-full bg-surface-850 border border-surface-700 rounded-lg p-2 text-xs text-gray-200 focus:outline-none focus:border-accent-500" placeholder="Auto">
       </div>
     </div>
@@ -167,16 +119,42 @@ tailwind.config = {
   <!-- Center: preview -->
   <main class="flex-1 flex flex-col min-w-0 bg-surface-950">
     <div class="flex-1 flex items-center justify-center p-6 min-h-0">
-      <div class="w-full max-w-2xl aspect-video bg-surface-900 border border-surface-800 rounded-xl video-stage-bg flex items-center justify-center relative overflow-hidden">
-        <div class="text-center">
+      <div class="w-full max-w-3xl aspect-video bg-surface-900 border border-surface-800 rounded-xl video-stage-bg flex items-center justify-center relative overflow-hidden">
+        <div class="text-center" id="preview-placeholder">
           <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-accent-500/20 border border-accent-500/40 flex items-center justify-center">
             <svg class="w-6 h-6 text-accent-400" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           </div>
           <p class="text-gray-400 text-sm font-medium">AI-built sequence preview</p>
           <p class="text-gray-600 text-xs mt-1">Build an edit, then review the timeline in Premiere</p>
         </div>
-        <div class="absolute bottom-4 left-0 right-0 text-center">
-          <span class="caption-hormozi text-lg">Your captions render here</span>
+        <div id="preview-frame" class="absolute inset-0 hidden">
+          <video id="preview-video" class="w-full h-full object-contain" muted playsinline></video>
+          <div id="caption-overlay" class="absolute bottom-8 left-1/2 -translate-x-1/2 w-full max-w-2xl px-4 text-center pointer-events-none"></div>
+          <div id="face-track-box" class="absolute border-2 border-accent-500/50 rounded hidden pointer-events-none"></div>
+        </div>
+        <div class="absolute top-3 right-3 flex gap-1" id="preview-badges">
+          <span id="preview-clip-badge" class="px-2 py-0.5 bg-surface-950/80 backdrop-blur text-[10px] text-gray-300 rounded border border-surface-700 hidden">Clip 1 of 5</span>
+          <span id="mode-badge" class="px-2 py-0.5 bg-surface-950/80 backdrop-blur text-[10px] text-accent-400 rounded border border-surface-700">Prompt</span>
+          <span id="ratio-badge" class="px-2 py-0.5 bg-surface-950/80 backdrop-blur text-[10px] text-gray-400 rounded border border-surface-700">16:9</span>
+        </div>
+        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[10px] text-gray-500" id="preview-timecodes">
+          <span id="current-timecode">00:00:00</span>
+          <span id="total-timecode">00:00:30</span>
+        </div>
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2" id="preview-controls">
+          <button id="btn-prev" class="w-8 h-8 rounded-full bg-surface-950/80 backdrop-blur border border-surface-700 text-gray-300 hover:border-accent-500 hover:text-white flex items-center justify-center" title="Previous clip">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button id="btn-play" class="w-10 h-10 rounded-full bg-accent-500 text-white flex items-center justify-center hover:bg-accent-400" title="Play/Pause">
+            <svg id="play-icon" class="w-5 h-5 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pause-icon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="btn-next" class="w-8 h-8 rounded-full bg-surface-950/80 backdrop-blur border border-surface-700 text-gray-300 hover:border-accent-500 hover:text-white flex items-center justify-center" title="Next clip">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+        </div>
+        <div class="absolute bottom-16 left-1/2 -translate-x-1/2 w-full max-w-2xl h-2 bg-surface-950/50 rounded-full overflow-hidden" id="mini-eq">
+          <div class="h-full flex items-end justify-center gap-1 px-2" id="eq-bars"></div>
         </div>
       </div>
     </div>
@@ -191,18 +169,18 @@ tailwind.config = {
   </main>
 
   <!-- Right sidebar: viral clips + review -->
-  <aside class="w-[300px] flex-shrink-0 bg-surface-900 border-l border-surface-800 flex flex-col overflow-y-auto">
+  <aside class="w-[320px] flex-shrink-0 bg-surface-900 border-l border-surface-800 flex flex-col overflow-y-auto">
     <div class="p-4 space-y-4">
       <div>
         <label class="text-xs font-semibold text-gray-300 block mb-3">Extracted Viral Clips</label>
-        <div class="space-y-2">
+        <div id="clips-list" class="space-y-2">
           <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
-            <div class="flex items-center justify-between mb-1"><span class="text-xs font-semibold text-gray-200">Job status</span><span class="text-[10px] text-accent-400 font-medium">Live</span></div>
-            <p class="text-[11px] text-gray-500" id="job-state">Waiting for build…</p>
+            <div class="flex items-center justify-between mb-1"><span class="text-xs font-semibold text-gray-200">Job status</span><span class="text-[10px] text-accent-400 font-medium" id="job-status-badge">Ready</span></div>
+            <p class="text-[11px] text-gray-500" id="job-state">No job loaded</p>
           </div>
           <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
             <p class="text-[11px] text-gray-400">Backend</p>
-            <p class="text-[11px] text-gray-600 mt-0.5">127.0.0.1:8765 · auto-connect</p>
+            <p class="text-[11px] text-gray-600 mt-0.5" id="backend-info">Connecting…</p>
           </div>
           <div class="clip-card border border-surface-700 rounded-lg p-3 bg-surface-850">
             <p class="text-[11px] text-gray-400">Last response</p>
@@ -222,59 +200,92 @@ tailwind.config = {
 </div>
 
 <!-- Bottom timeline (visual mock track) -->
-<footer class="h-24 bg-surface-900 border-t border-surface-800 flex-shrink-0 flex">
-  <div class="w-[300px] flex-shrink-0 border-r border-surface-800 p-2 space-y-1">
+<footer class="h-40 bg-surface-900 border-t border-surface-800 flex-shrink-0 flex">
+  <div class="w-[320px] flex-shrink-0 border-r border-surface-800 p-2 space-y-1">
     <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">V2 · Captions</div>
     <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">V1 · Video</div>
     <div class="text-[10px] font-semibold text-gray-500 px-1 py-0.5">A1 · Audio</div>
   </div>
   <div class="flex-1 relative overflow-hidden p-2 space-y-1">
-    <div class="h-5 rounded track-lane"></div>
-    <div class="h-5 rounded track-lane relative">
+    <div class="h-10 rounded track-lane" id="timeline-track-area">
+      <div class="h-full flex items-end gap-1 px-2" id="waveform-lane"></div>
+      <div id="playhead" class="absolute top-0 bottom-0 w-px bg-accent-400 pointer-events-none" style="left: 0%;"></div>
+    </div>
+    <div class="h-10 rounded track-lane relative" id="timeline-inner">
       <div class="absolute left-0 top-0 bottom-0 w-1/3 bg-accent-500/30 border border-accent-500/50 rounded"></div>
     </div>
-    <div class="h-5 rounded track-lane relative">
+    <div class="h-10 rounded track-lane relative">
       <div class="absolute left-0 top-0 bottom-0 w-1/3 bg-emerald-500/20 border border-emerald-500/40 rounded"></div>
     </div>
   </div>
+  <div class="w-40 flex-shrink-0 border-l border-surface-800 p-2 flex flex-col items-center justify-center gap-1">
+    <div class="flex items-center gap-1">
+      <button id="zoom-out" class="w-6 h-6 rounded bg-surface-800 hover:bg-surface-700 border border-surface-700 text-gray-300 text-xs">−</button>
+      <span id="zoom-label" class="text-xs text-gray-300 w-10 text-center">100%</span>
+      <button id="zoom-in" class="w-6 h-6 rounded bg-surface-800 hover:bg-surface-700 border border-surface-700 text-gray-300 text-xs">+</button>
+    </div>
+    <div class="text-[10px] text-gray-500">Zoom</div>
+  </div>
 </footer>
+
+<!-- Toast notification -->
+<div id="toast" class="fixed bottom-6 right-6 z-50 hidden">
+  <div class="bg-surface-900 border border-surface-700 rounded-lg p-4 shadow-xl max-w-sm">
+    <div class="flex items-start gap-3">
+      <div class="flex-1">
+        <p id="toast-message" class="text-sm text-gray-200"></p>
+      </div>
+      <button id="toast-close" class="text-gray-500 hover:text-white text-lg leading-none">×</button>
+    </div>
+  </div>
+</div>
 
 <script src="main.js"></script>
 <script>
 // Bridge visible mockup controls onto the hidden functional ids main.js binds to.
 const $b = id => document.getElementById(id);
-const sync = {};
-sync.prompt = null; // #prompt is the real input
-const tgt = $b('target');
-const tgtDisp = $b('tgt-display');
-tgtDisp.addEventListener('input', () => { tgt.value = tgtDisp.value; });
-tgtDisp.value && (tgt.value = tgtDisp.value);
 
+// --- Prompt sync ---
+const promptHidden = $b('prompt');
+const promptVisible = $b('prompt-input');
+promptVisible.addEventListener('input', () => { promptHidden.value = promptVisible.value; });
+promptHidden.value = promptVisible.value;
+
+// --- Target length sync ---
+const targetHidden = $b('target');
+const targetVisible = $b('target-input');
+targetVisible.addEventListener('input', () => { targetHidden.value = targetVisible.value; });
+targetVisible.value && (targetHidden.value = targetVisible.value);
+
+// --- Toggle sync ---
 function bindToggle(tglId, hiddenId) {
   const t = $b(tglId), h = $b(hiddenId);
+  if (!t || !h) return;
   t.checked = h.checked;
   t.addEventListener('change', () => { h.checked = t.checked; });
 }
-bindToggle('tgl-silence', 'silence');
-bindToggle('tgl-audio', 'audio');
-bindToggle('tgl-captions', 'captions');
-bindToggle('tgl-scenes', 'scenes');
-bindToggle('tgl-cloud', 'cloud');
+bindToggle('toggle-silence', 'silence');
+bindToggle('toggle-fillers', 'scenes');
+bindToggle('toggle-audio', 'audio');
+bindToggle('toggle-face', 'cloud');
 
+// --- Ratio buttons ---
 document.querySelectorAll('.ratio-btn').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.ratio-btn').forEach(x => x.classList.remove('on'));
   b.classList.add('on');
   $b('ratio').value = b.dataset.ratio;
+  $b('ratio-badge').textContent = b.dataset.ratio;
 }));
 
-document.querySelectorAll('.cap-style').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.cap-style').forEach(x => x.classList.remove('on','border-accent-500','text-gray-200'));
+// --- Caption style buttons (visual only, no hidden element) ---
+document.querySelectorAll('.preset-btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.preset-btn').forEach(x => x.classList.remove('on','border-accent-500','text-gray-200'));
   b.classList.add('on','border-accent-500','text-gray-200');
 }));
 
-// Visible buttons trigger the hidden flow buttons main.js listens to.
+// --- Visible buttons trigger hidden flow buttons ---
 const click = (from, to) => { const f = $b(from), t = $b(to); if (f && t) f.addEventListener('click', () => t.click()); };
-click('btn-build', 'build');
+click('btn-apply-prompt', 'build');
 click('btn-export-top', 'export');
 click('btn-preset', 'preset');
 click('btn-review', 'review');
@@ -282,33 +293,114 @@ click('btn-reject', 'reject');
 click('btn-verify', 'verify');
 click('btn-failed', 'failed');
 
-// Approve checkbox mirrors hidden #confirm; #export enabled state follows it.
+// --- Approve checkbox mirrors hidden #confirm ---
 const appr = $b('approve'), conf = $b('confirm');
 appr.addEventListener('change', () => { conf.checked = appr.checked; conf.dispatchEvent(new Event('change')); });
 conf.addEventListener('change', () => { appr.checked = conf.checked; });
 
-// Mirror disabled states of hidden buttons onto visible ones.
-const pairs = [['build','btn-build'],['preset','btn-preset'],['review','btn-review'],
+// --- Mirror disabled states of hidden buttons onto visible ones ---
+const pairs = [['build','btn-apply-prompt'],['preset','btn-preset'],['review','btn-review'],
   ['export','btn-export-top'],['reject','btn-reject'],['verify','btn-verify'],['failed','btn-failed']];
 pairs.forEach(([h, v]) => {
   const hb = $b(h), vb = $b(v);
+  if (!hb || !vb) return;
   const reflect = () => { vb.disabled = hb.disabled; };
   new MutationObserver(reflect).observe(hb, { attributes: true, attributeFilter: ['disabled'] });
   reflect();
 });
 
-// Mirror preset label and status text.
+// --- Mirror preset label and status text ---
 const pl = $b('presetLabel'), pl2 = $b('presetLabel2');
-new MutationObserver(() => { pl2.textContent = pl.textContent; }).observe(pl, { childList: true, subtree: true, characterData: true });
-pl2.textContent = pl.textContent;
+if (pl && pl2) {
+  new MutationObserver(() => { pl2.textContent = pl.textContent; }).observe(pl, { childList: true, subtree: true, characterData: true });
+  pl2.textContent = pl.textContent;
+}
 const st = $b('status');
 const last = $b('last-resp');
-new MutationObserver(() => { last.textContent = st.textContent; }).observe(st, { childList: true, subtree: true, characterData: true });
+if (st && last) {
+  new MutationObserver(() => { last.textContent = st.textContent; }).observe(st, { childList: true, subtree: true, characterData: true });
+}
 
-// Job state line follows #out (waitJob writes progress there).
+// --- Job state line follows #out ---
 const out = $b('out');
-new MutationObserver(() => { $b('job-state').textContent = out.textContent.trim().split('\n').pop() || 'Waiting for build…'; })
-  .observe(out, { childList: true, subtree: true, characterData: true });
+const jobState = $b('job-state');
+if (out && jobState) {
+  new MutationObserver(() => { jobState.textContent = out.textContent.trim().split('\n').pop() || 'Waiting for build…'; })
+    .observe(out, { childList: true, subtree: true, characterData: true });
+}
+
+// --- Host text sync ---
+const hostHidden = $b('host');
+const hostVisible = $b('host'); // same id used in navbar
+// Already handled by main.js setText('host', ...)
+
+// --- Mode tabs ---
+document.querySelectorAll('.mode-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    $b('mode-badge').textContent = btn.dataset.mode.charAt(0).toUpperCase() + btn.dataset.mode.slice(1);
+  });
+});
+
+// --- Preview play button toggle ---
+const playBtn = $b('btn-play');
+const playIcon = $b('play-icon');
+const pauseIcon = $b('pause-icon');
+if (playBtn && playIcon && pauseIcon) {
+  playBtn.addEventListener('click', () => {
+    const isPlaying = playIcon.classList.contains('hidden');
+    playIcon.classList.toggle('hidden', !isPlaying);
+    pauseIcon.classList.toggle('hidden', isPlaying);
+  });
+}
+
+// --- Toast notification helper ---
+window.showToast = function(message, duration = 3000) {
+  const toast = $b('toast');
+  const msg = $b('toast-message');
+  if (!toast || !msg) return;
+  msg.textContent = message;
+  toast.classList.remove('hidden', 'toast-exit');
+  toast.classList.add('toast-enter');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => {
+    toast.classList.remove('toast-enter');
+    toast.classList.add('toast-exit');
+    setTimeout(() => toast.classList.add('hidden'), 300);
+  }, duration);
+};
+
+$b('toast-close')?.addEventListener('click', () => {
+  const toast = $b('toast');
+  toast.classList.remove('toast-enter');
+  toast.classList.add('toast-exit');
+  setTimeout(() => toast.classList.add('hidden'), 300);
+});
+
+// --- Initialize EQ bars ---
+const eqBars = $b('eq-bars');
+if (eqBars) {
+  for (let i = 0; i < 32; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'waveform-bar';
+    bar.style.width = '3px';
+    bar.style.height = '4px';
+    eqBars.appendChild(bar);
+  }
+}
+
+// --- Initialize waveform lane ---
+const waveformLane = $b('waveform-lane');
+if (waveformLane) {
+  for (let i = 0; i < 60; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'waveform-bar';
+    bar.style.width = '2px';
+    bar.style.height = '4px';
+    waveformLane.appendChild(bar);
+  }
+}
 </script>
 </body>
 </html>

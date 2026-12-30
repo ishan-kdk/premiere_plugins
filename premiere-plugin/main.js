@@ -16,6 +16,7 @@ let preset = null;
 let reviewed = null;
 let busy = false;
 let exporting = false;
+let connected = false;
 
 // --------------------------------------------------
 // UI HELPERS
@@ -131,9 +132,9 @@ function invalidate() {
 }
 
 function buttons() {
-  setDisabled("build", busy || exporting);
-  setDisabled("connect", busy);
-  setDisabled("preset", busy || exporting);
+  setDisabled("build", busy || exporting || !connected);
+  setDisabled("export", busy || exporting || !connected);
+  setDisabled("preset", busy || exporting || !connected);
 
   setDisabled(
     "review",
@@ -1238,6 +1239,13 @@ async function autoConnect() {
               ? "Connected to EDITOR AI."
               : "Backend ready, but service status is " + health.status
           );
+          connected = true;
+          setText("host", "127.0.0.1:8765 · auto-connect");
+          setText("backend-info", "127.0.0.1:8765 · auto-connect");
+          setText("job-state", "Connected — ready for media");
+          buttons();
+          const jobStateBadge = $("job-status-badge");
+          if (jobStateBadge) jobStateBadge.textContent = "Connected";
           return true;
         }
       }
@@ -1254,7 +1262,12 @@ async function autoConnect() {
   await new Promise(r => setTimeout(r, 2000));
   if (await tryConnect()) return;
 
-  status("Backend not found. Run scripts/start.ps1, then click Connect.");
+  status("Backend not found. Run scripts/start.ps1.");
+  setText("host", "127.0.0.1:8765 · Disconnected");
+  setText("backend-info", "Disconnected — Run scripts/start.ps1");
+  setText("job-state", "No connection");
+  const jobStateBadge = $("job-status-badge");
+  if (jobStateBadge) jobStateBadge.textContent = "Disconnected";
 }
 
 // --------------------------------------------------
